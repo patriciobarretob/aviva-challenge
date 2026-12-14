@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace Payments.Domain.Orders;
 
 /// <summary>
@@ -34,10 +36,10 @@ public sealed class Order
     public string? ProviderOrderId { get; private set; }
 
     /// <summary>Fees as returned by the provider.</summary>
-    public IReadOnlyList<OrderFee> Fees { get; private set; } = [];
+    public IReadOnlyList<OrderFee> Fees { get; private set; } = ReadOnlyCollection<OrderFee>.Empty;
 
     /// <summary>Taxes as returned by the provider (only CazaPagos sends them).</summary>
-    public IReadOnlyList<OrderTax> Taxes { get; private set; } = [];
+    public IReadOnlyList<OrderTax> Taxes { get; private set; } = ReadOnlyCollection<OrderTax>.Empty;
 
     /// <summary>
     /// Validates the products and returns the rounded order amount. Used before choosing
@@ -45,13 +47,19 @@ public sealed class Order
     /// </summary>
     public static decimal CalculateAmount(IReadOnlyCollection<Product> products)
     {
-        if (products.Count == 0)
+        // Products come from user input, so null is checked even though the type says non-null.
+        if (products is null || products.Count == 0)
         {
             throw new InvalidOrderException("An order needs at least one product.");
         }
 
         foreach (var product in products)
         {
+            if (product is null)
+            {
+                throw new InvalidOrderException("The product list contains an empty entry.");
+            }
+
             if (string.IsNullOrWhiteSpace(product.Name))
             {
                 throw new InvalidOrderException("Every product needs a name.");
@@ -76,17 +84,19 @@ public sealed class Order
         string providerName, DateTimeOffset createdAt)
     {
         var amount = CalculateAmount(products);
-        return new Order(id, method, products.ToArray(), amount, providerName, createdAt);
+        return new Order(id, method, Snapshot(products), amount, providerName, createdAt);
     }
 
     public void MarkCreated(string providerOrderId, IReadOnlyList<OrderFee> fees, IReadOnlyList<OrderTax> taxes)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerOrderId);
+        ArgumentNullException.ThrowIfNull(fees);
+        ArgumentNullException.ThrowIfNull(taxes);
         EnsureStatus("confirm creation of", OrderStatus.Creating, OrderStatus.Unknown);
 
         ProviderOrderId = providerOrderId;
-        Fees = fees.ToArray();
-        Taxes = taxes.ToArray();
+        Fees = Snapshot(fees);
+        Taxes = Snapshot(taxes);
         Status = OrderStatus.Created;
     }
 
@@ -119,6 +129,13 @@ public sealed class Order
         EnsureCanCancel();
         Status = OrderStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Copies the items so later changes to the caller's collection do not leak in, and wraps
+    /// the copy so it cannot be changed through a cast either (a plain array behind
+    /// IReadOnlyList could be cast to IList and modified, leaving Amount out of date).
+    /// </summary>
+    private static ReadOnlyCollection<T> Snapshot<T>(IEnumerable<T> items) => items.ToList().AsReadOnly();
 
     private void EnsureStatus(string action, params OrderStatus[] allowed)
     {

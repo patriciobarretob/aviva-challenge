@@ -122,6 +122,42 @@ public class OrderTransitionTests
         Assert.Equal(OrderStatus.Creating, order.Status);
     }
 
+    [Fact]
+    public void Fees_and_taxes_cannot_be_modified_through_a_cast()
+    {
+        var order = OrderIn(OrderStatus.Creating);
+        order.MarkCreated("prov-1", [new("Cash Fee", 15.00m)], [new("IVA", 2.40m)]);
+
+        Assert.Throws<NotSupportedException>(() => ((IList<OrderFee>)order.Fees)[0] = new("Cash Fee", 0m));
+        Assert.Throws<NotSupportedException>(() => ((IList<OrderTax>)order.Taxes)[0] = new("IVA", 0m));
+    }
+
+    [Fact]
+    public void Changing_the_input_arrays_after_MarkCreated_does_not_change_the_order()
+    {
+        var order = OrderIn(OrderStatus.Creating);
+        OrderFee[] fees = [new("Cash Fee", 15.00m)];
+        OrderTax[] taxes = [new("IVA", 2.40m)];
+        order.MarkCreated("prov-1", fees, taxes);
+
+        fees[0] = new("Cash Fee", 0m);
+        taxes[0] = new("IVA", 0m);
+
+        Assert.Equal(15.00m, order.Fees[0].Amount);
+        Assert.Equal(2.40m, order.Taxes[0].Amount);
+    }
+
+    // Fees and taxes come from our own adapters, so a null is a bug on our side.
+    [Fact]
+    public void MarkCreated_rejects_null_fees_or_taxes()
+    {
+        var order = OrderIn(OrderStatus.Creating);
+
+        Assert.Throws<ArgumentNullException>(() => order.MarkCreated("prov-1", null!, []));
+        Assert.Throws<ArgumentNullException>(() => order.MarkCreated("prov-1", [], null!));
+        Assert.Equal(OrderStatus.Creating, order.Status);
+    }
+
     private static void Apply(Order order, OrderAction action)
     {
         switch (action)

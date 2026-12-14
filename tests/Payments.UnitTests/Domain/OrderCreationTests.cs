@@ -65,4 +65,39 @@ public class OrderCreationTests
     {
         Assert.Throws<InvalidOrderException>(() => Order.Create(1, PaymentMethod.Card, [], "PagaFacil", Now));
     }
+
+    // Products arrive from user input (JSON), so a null can show up at runtime even though
+    // the type says it cannot. It must be a 400-style error, not a NullReferenceException.
+    [Fact]
+    public void Null_product_list_is_invalid()
+    {
+        Assert.Throws<InvalidOrderException>(() => Order.CalculateAmount(null!));
+    }
+
+    [Fact]
+    public void Null_product_in_the_list_is_invalid()
+    {
+        Assert.Throws<InvalidOrderException>(() => Order.CalculateAmount([new("A", 100m), null!]));
+    }
+
+    [Fact]
+    public void Products_cannot_be_modified_through_a_cast()
+    {
+        var order = Order.Create(1, PaymentMethod.Cash, [new("A", 100m)], "PagaFacil", Now);
+        var asList = (IList<Product>)order.Products;
+
+        Assert.Throws<NotSupportedException>(() => asList[0] = new("A", 1m));
+        Assert.Equal(100m, order.Products[0].UnitPrice);
+    }
+
+    [Fact]
+    public void Changing_the_input_array_after_Create_does_not_change_the_order()
+    {
+        Product[] products = [new("A", 100m)];
+        var order = Order.Create(1, PaymentMethod.Cash, products, "PagaFacil", Now);
+
+        products[0] = new("A", 1m);
+
+        Assert.Equal(100m, order.Products[0].UnitPrice);
+    }
 }
