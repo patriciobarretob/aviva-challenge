@@ -117,9 +117,13 @@ public sealed class Order
         Status = OrderStatus.Unknown;
     }
 
-    public void MarkFailed()
+    /// <summary>Solo tiene valor cuando la orden está en Failed.</summary>
+    public OrderFailureReason? FailureReason { get; private set; }
+
+    public void MarkFailed(OrderFailureReason reason)
     {
         EnsureStatus("mark as failed", OrderStatus.Creating, OrderStatus.Unknown);
+        FailureReason = reason;
         Status = OrderStatus.Failed;
     }
 

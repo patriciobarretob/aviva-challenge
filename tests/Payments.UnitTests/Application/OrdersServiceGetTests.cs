@@ -107,6 +107,7 @@ public class OrdersServiceGetTests
         var view = await _f.Service.GetAsync(order.Id, CancellationToken.None);
 
         Assert.Equal(OrderStatus.Failed, view!.Order.Status);
+        Assert.Equal(OrderFailureReason.NotFoundAtProvider, view.Order.FailureReason);
     }
 
     [Fact]

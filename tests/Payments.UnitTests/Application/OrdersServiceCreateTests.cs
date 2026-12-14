@@ -36,6 +36,7 @@ public class OrdersServiceCreateTests
         var order = await _f.CreateAsync(PaymentMethod.Cash, 100m);
 
         Assert.Equal(OrderStatus.Failed, order.Status);
+        Assert.Equal(OrderFailureReason.ProviderRejected, order.FailureReason);
         Assert.Null(order.ProviderOrderId);
     }
 
@@ -131,6 +132,7 @@ public class OrdersServiceCreateTests
         var order = await _f.CreateAsync(PaymentMethod.Card, 1000m);
 
         Assert.Equal(OrderStatus.Failed, order.Status);
+        Assert.Equal(OrderFailureReason.NoProviderReached, order.FailureReason);
         Assert.Equal(1, _f.PagaFacil.CreateCalls);
         Assert.Equal(1, _f.CazaPagos.CreateCalls);
     }
@@ -143,6 +145,7 @@ public class OrdersServiceCreateTests
         var order = await _f.CreateAsync(PaymentMethod.Cash, 100m);
 
         Assert.Equal(OrderStatus.Failed, order.Status);
+        Assert.Equal(OrderFailureReason.NoProviderReached, order.FailureReason);
         Assert.Equal(0, _f.CazaPagos.CreateCalls);
     }
 

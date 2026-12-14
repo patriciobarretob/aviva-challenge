@@ -158,6 +158,30 @@ public class OrderTransitionTests
         Assert.Equal(OrderStatus.Creating, order.Status);
     }
 
+    [Theory]
+    [InlineData(OrderFailureReason.ProviderRejected)]
+    [InlineData(OrderFailureReason.NoProviderReached)]
+    [InlineData(OrderFailureReason.NotFoundAtProvider)]
+    public void MarkFailed_stores_the_reason(OrderFailureReason reason)
+    {
+        var order = OrderIn(OrderStatus.Creating);
+
+        order.MarkFailed(reason);
+
+        Assert.Equal(reason, order.FailureReason);
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Creating)]
+    [InlineData(OrderStatus.Created)]
+    [InlineData(OrderStatus.Paid)]
+    [InlineData(OrderStatus.Cancelled)]
+    [InlineData(OrderStatus.Unknown)]
+    public void Orders_that_did_not_fail_have_no_failure_reason(OrderStatus status)
+    {
+        Assert.Null(OrderIn(status).FailureReason);
+    }
+
     // El fallback cambia de proveedor solo mientras el create no llegó a ningún proveedor.
     [Fact]
     public void ReassignProvider_changes_the_provider_while_Creating()
@@ -200,7 +224,7 @@ public class OrderTransitionTests
             case OrderAction.Cancel: order.Cancel(); break;
             case OrderAction.MarkCreated: order.MarkCreated("prov-1", [], []); break;
             case OrderAction.MarkUnknown: order.MarkUnknown(); break;
-            case OrderAction.MarkFailed: order.MarkFailed(); break;
+            case OrderAction.MarkFailed: order.MarkFailed(OrderFailureReason.ProviderRejected); break;
             default: throw new ArgumentOutOfRangeException(nameof(action));
         }
     }
@@ -215,7 +239,7 @@ public class OrderTransitionTests
             case OrderStatus.Created: order.MarkCreated("prov-1", [], []); break;
             case OrderStatus.Paid: order.MarkCreated("prov-1", [], []); order.Pay(); break;
             case OrderStatus.Cancelled: order.MarkCreated("prov-1", [], []); order.Cancel(); break;
-            case OrderStatus.Failed: order.MarkFailed(); break;
+            case OrderStatus.Failed: order.MarkFailed(OrderFailureReason.ProviderRejected); break;
             case OrderStatus.Unknown: order.MarkUnknown(); break;
             default: throw new ArgumentOutOfRangeException(nameof(status));
         }

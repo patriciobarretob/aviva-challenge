@@ -148,7 +148,7 @@ public sealed class OrdersService(
             }
 
             logger.LogWarning("Order {OrderId}: no provider could be reached, marked as failed", order.Id);
-            order.MarkFailed();
+            order.MarkFailed(OrderFailureReason.NoProviderReached);
         }
 
         return order.Id;
@@ -170,7 +170,7 @@ public sealed class OrdersService(
         catch (ProviderRejectedException ex)
         {
             logger.LogWarning(ex, "Order {OrderId}: {Provider} rejected the create", order.Id, order.ProviderName);
-            order.MarkFailed();
+            order.MarkFailed(OrderFailureReason.ProviderRejected);
             return true;
         }
         catch (ProviderUnavailableException ex) when (!ex.RequestSent)
@@ -231,7 +231,7 @@ public sealed class OrdersService(
                         order.Id, order.ProviderName, result.Match.Id);
                     break;
                 case MatchKind.None:
-                    order.MarkFailed();
+                    order.MarkFailed(OrderFailureReason.NotFoundAtProvider);
                     logger.LogInformation("Order {OrderId}: not found at {Provider}, marked as failed", order.Id, order.ProviderName);
                     break;
                 case MatchKind.Many:
