@@ -5,6 +5,7 @@ using Payments.Application.Products;
 using Payments.Application.Providers;
 using Payments.Domain.Fees;
 using Payments.Infrastructure;
+using Payments.Infrastructure.Providers;
 
 namespace Payments.Api;
 
@@ -31,5 +32,36 @@ public static class PaymentsServiceCollectionExtensions
         services.AddSingleton<OrdersService>();
 
         return services;
+    }
+
+    /// <summary>
+    /// Registra los adapters reales. La key sale de PROVIDER_API_KEY (variable de entorno o .env vía
+    /// docker compose); sin ella la API no arranca, porque cada llamada terminaría en un 401.
+    /// Los adapters son singleton y piden un HttpClient por llamada a IHttpClientFactory, que maneja
+    /// el pool de conexiones.
+    /// </summary>
+    public static IServiceCollection AddPaymentProviders(this IServiceCollection services, IConfiguration configuration)
+    {
+        var apiKey = configuration["PROVIDER_API_KEY"];
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("PROVIDER_API_KEY is not set. Copy .env.example to .env and fill in the key.");
+        }
+
+        var timeout = TimeSpan.FromSeconds(configuration.GetValue("Providers:TimeoutSeconds", 10));
+
+        AddClient(PagaFacilFeePolicy.Name);
+        AddClient(CazaPagosFeePolicy.Name);
+        services.AddSingleton<IPaymentProvider, PagaFacilProvider>();
+        services.AddSingleton<IPaymentProvider, CazaPagosProvider>();
+
+        return services;
+
+        void AddClient(string providerName)
+        {
+            var baseUrl = configuration[$"Providers:{providerName}:BaseUrl"]
+                ?? throw new InvalidOperationException($"Providers:{providerName}:BaseUrl is not set.");
+            services.AddHttpClient(providerName, client => ProviderHttpClientConfig.Apply(client, new Uri(baseUrl), apiKey, timeout));
+        }
     }
 }

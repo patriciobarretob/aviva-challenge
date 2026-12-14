@@ -15,6 +15,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddHealthChecks();
 builder.Services.AddPaymentsCore();
+builder.Services.AddPaymentProviders(builder.Configuration);
 
 var app = builder.Build();
 
