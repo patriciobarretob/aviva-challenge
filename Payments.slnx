@@ -3,8 +3,10 @@
     <Project Path="src/Payments.Domain/Payments.Domain.csproj" />
     <Project Path="src/Payments.Application/Payments.Application.csproj" />
     <Project Path="src/Payments.Infrastructure/Payments.Infrastructure.csproj" />
+    <Project Path="src/Payments.Api/Payments.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Payments.UnitTests/Payments.UnitTests.csproj" />
+    <Project Path="tests/Payments.IntegrationTests/Payments.IntegrationTests.csproj" />
   </Folder>
 </Solution>
