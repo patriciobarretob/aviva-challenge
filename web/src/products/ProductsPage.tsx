@@ -1,5 +1,5 @@
 import { Alert, Anchor, Button, Checkbox, Group, Paper, Radio, Stack, Table, Text, Title } from '@mantine/core'
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactElement, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api/client'
 import type { PaymentMode, Product } from '../api/types'
@@ -97,7 +97,7 @@ export function ProductsPage() {
   )
 }
 
-function OutcomeMessage({ outcome }: { outcome: CreateOutcome }) {
+function OutcomeMessage({ outcome }: { outcome: CreateOutcome }): ReactElement {
   if ('error' in outcome) {
     const { error } = outcome
     return (
@@ -115,20 +115,41 @@ function OutcomeMessage({ outcome }: { outcome: CreateOutcome }) {
     </Anchor>
   )
 
-  if (order.status === 'Created') {
-    const fee = order.fees.reduce((sum, f) => sum + f.amount, 0)
-    return (
-      <Alert color="green">
-        Orden #{order.orderId} creada con {order.provider}. Comisión: {money(fee)}. {link}
-      </Alert>
-    )
+  // Un reintento con la misma key devuelve la orden con su estado actual, no una foto del create.
+  // El switch cubre todos los estados y el retorno es ReactElement (no undefined): un estado
+  // nuevo no compila hasta decidir su mensaje.
+  switch (order.status) {
+    case 'Created': {
+      const fee = order.fees.reduce((sum, f) => sum + f.amount, 0)
+      return (
+        <Alert color="green">
+          Orden #{order.orderId} creada con {order.provider}. Comisión: {money(fee)}. {link}
+        </Alert>
+      )
+    }
+    case 'Creating':
+    case 'Unknown':
+      // 202: el proveedor no respondió a tiempo. El detalle la reconcilia.
+      return (
+        <Alert color="yellow">
+          Orden #{order.orderId} registrada, pero el proveedor no confirmó a tiempo. Revisa su detalle en unos
+          momentos. {link}
+        </Alert>
+      )
+    case 'Paid':
+    case 'Cancelled':
+      return (
+        <Alert color="blue">
+          La orden #{order.orderId} ya estaba registrada y está {order.status === 'Paid' ? 'pagada' : 'cancelada'}. No
+          se creó una orden nueva. {link}
+        </Alert>
+      )
+    case 'Failed':
+      // La API responde 502/503 para una orden fallida; se cubre por si llega con 2xx.
+      return (
+        <Alert color="red">
+          La orden #{order.orderId} quedó registrada como fallida. {link}
+        </Alert>
+      )
   }
-
-  // 202: el proveedor no respondió a tiempo. El detalle la reconcilia.
-  return (
-    <Alert color="yellow">
-      Orden #{order.orderId} registrada, pero el proveedor no confirmó a tiempo. Revisa su detalle en unos momentos.{' '}
-      {link}
-    </Alert>
-  )
 }

@@ -91,6 +91,25 @@ describe('ProductsPage', () => {
     expect(await screen.findByText(/Orden #5 registrada, pero el proveedor no confirmó/)).toBeInTheDocument()
   })
 
+  // Un reintento con la misma key devuelve la orden con su estado actual, que pudo cambiar
+  // (por ejemplo, la respuesta original se perdió y la orden se pagó desde el grid).
+  it.each([
+    ['Created', /Orden #4 creada con PagaFacil/],
+    ['Unknown', /Orden #4 registrada, pero el proveedor no confirmó a tiempo/],
+    ['Creating', /Orden #4 registrada, pero el proveedor no confirmó a tiempo/],
+    ['Paid', /La orden #4 ya estaba registrada y está pagada/],
+    ['Cancelled', /La orden #4 ya estaba registrada y está cancelada/],
+  ] as const)('shows a message for a %s order', async (status, message) => {
+    const user = userEvent.setup()
+    setup(() => json(order({ orderId: 4, status }), status === 'Created' || status === 'Paid' || status === 'Cancelled' ? 201 : 202))
+
+    await choose(user, ['Cable USB-C'], 'Efectivo')
+    await user.click(createButton())
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver órdenes' })).toHaveAttribute('href', '/orders')
+  })
+
   it('disables the button while sending, so a double click sends one request', async () => {
     const user = userEvent.setup()
     const response = deferred<Response>()
