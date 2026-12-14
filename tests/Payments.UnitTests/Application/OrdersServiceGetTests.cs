@@ -137,6 +137,34 @@ public class OrdersServiceGetTests
     }
 
     [Fact]
+    public async Task Reconciliation_does_not_take_the_provider_order_of_a_create_still_in_flight()
+    {
+        // A: su create hizo timeout y nunca llegó al proveedor.
+        _f.PagaFacil.CreateError = FakePaymentProvider.Unavailable("PagaFacil");
+        var unknown = await _f.CreateAsync(PaymentMethod.Cash, 100m);
+        _f.PagaFacil.CreateError = null;
+
+        // B: mismo payload. El proveedor ya guardó PagaFacil-1 pero su respuesta todavía no llega.
+        var release = new TaskCompletionSource();
+        _f.PagaFacil.HoldCreateResponse = release.Task;
+        var inFlight = _f.CreateAsync(PaymentMethod.Cash, 100m);
+        await _f.PagaFacil.CreateStored.Task;
+
+        var during = await _f.Service.GetAsync(unknown.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(OrderStatus.Unknown, during!.Order.Status);
+        Assert.Null(during.Order.ProviderOrderId);
+
+        release.SetResult();
+        var created = await inFlight;
+        Assert.Equal("PagaFacil-1", created.ProviderOrderId);
+
+        // Con B ya vinculada, A no tiene match: nunca se creó.
+        var after = await _f.Service.GetAsync(unknown.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(OrderStatus.Failed, after!.Order.Status);
+        Assert.Null(after.Order.ProviderOrderId);
+    }
+
+    [Fact]
     public async Task Unknown_order_with_the_provider_down_stays_Unknown_and_stale()
     {
         _f.PagaFacil.CreateError = FakePaymentProvider.Unavailable("PagaFacil");

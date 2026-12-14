@@ -9,6 +9,7 @@ public enum MatchKind
     None,
     One,
     Many,
+    Deferred,
 }
 
 public sealed record ReconciliationMatch(MatchKind Kind, ProviderOrder? Match);
@@ -19,10 +20,14 @@ public sealed record ReconciliationMatch(MatchKind Kind, ProviderOrder? Match);
 /// y su listado no trae fecha, así que se compara método y productos (nombre y precio, sin
 /// importar el orden), saltando los ids ya vinculados a otra orden local.
 /// Solo se acepta un match único; con varios no se adivina.
+/// Si hay un match pero otra orden local con el mismo payload sigue con su create en vuelo,
+/// el resultado es Deferred: esa orden del proveedor puede ser la de ese create, que todavía no
+/// tiene su ProviderOrderId. Se vuelve a intentar en la próxima lectura.
 /// </summary>
 public static class ReconciliationMatcher
 {
-    public static ReconciliationMatch Match(Order order, IEnumerable<ProviderOrder> candidates, IReadOnlySet<string> linkedIds)
+    public static ReconciliationMatch Match(Order order, IEnumerable<ProviderOrder> candidates, IReadOnlySet<string> linkedIds,
+        IEnumerable<Order> inFlight)
     {
         var matches = candidates
             .Where(c => !linkedIds.Contains(c.Id))
@@ -31,12 +36,19 @@ public static class ReconciliationMatcher
             .Take(2)
             .ToList();
 
-        return matches.Count switch
+        if (matches.Count == 0)
         {
-            0 => new ReconciliationMatch(MatchKind.None, null),
-            1 => new ReconciliationMatch(MatchKind.One, matches[0]),
-            _ => new ReconciliationMatch(MatchKind.Many, null),
-        };
+            return new ReconciliationMatch(MatchKind.None, null);
+        }
+
+        if (inFlight.Any(o => o.Method == order.Method && SameProducts(order.Products, o.Products)))
+        {
+            return new ReconciliationMatch(MatchKind.Deferred, null);
+        }
+
+        return matches.Count == 1
+            ? new ReconciliationMatch(MatchKind.One, matches[0])
+            : new ReconciliationMatch(MatchKind.Many, null);
     }
 
     private static bool SameProducts(IReadOnlyList<Product> local, IReadOnlyList<Product> remote) =>

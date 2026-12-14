@@ -23,7 +23,8 @@ public sealed class OrdersService(
     ILogger<OrdersService> logger)
 {
     // Serializa las reconciliaciones para que dos órdenes Unknown con el mismo payload no se
-    // vinculen a la misma orden del proveedor al mismo tiempo.
+    // vinculen a la misma orden del proveedor al mismo tiempo. Contra un create en vuelo no
+    // protege (el create no toma este lock): eso lo cubre MatchKind.Deferred.
     private readonly SemaphoreSlim _reconcileLock = new(1, 1);
 
     public async Task<Order> CreateAsync(string idempotencyKey, CreateOrderCommand command, CancellationToken ct)
@@ -172,12 +173,20 @@ public sealed class OrdersService(
         try
         {
             var candidates = await provider.ListAsync(ct);
-            var linkedIds = repository.List()
-                .Where(o => o.ProviderName == order.ProviderName && o.ProviderOrderId is not null)
+
+            // El estado local se lee después del listado, a propósito: si una orden del proveedor
+            // aparece en el listado, su orden local ya estaba guardada (se guarda antes de llamar al
+            // proveedor), así que aquí figura como vinculada o como create en vuelo (Creating).
+            var others = repository.List()
+                .Where(o => o.ProviderName == order.ProviderName && o.Id != order.Id)
+                .ToList();
+            var linkedIds = others
+                .Where(o => o.ProviderOrderId is not null)
                 .Select(o => o.ProviderOrderId!)
                 .ToHashSet();
+            var inFlight = others.Where(o => o.Status == OrderStatus.Creating);
 
-            var result = ReconciliationMatcher.Match(order, candidates, linkedIds);
+            var result = ReconciliationMatcher.Match(order, candidates, linkedIds, inFlight);
             switch (result.Kind)
             {
                 case MatchKind.One:
@@ -192,6 +201,10 @@ public sealed class OrdersService(
                     break;
                 case MatchKind.Many:
                     logger.LogWarning("Order {OrderId}: several orders at {Provider} match, it stays unknown",
+                        order.Id, order.ProviderName);
+                    break;
+                case MatchKind.Deferred:
+                    logger.LogInformation("Order {OrderId}: a create with the same payload is in flight at {Provider}, reconciliation deferred",
                         order.Id, order.ProviderName);
                     break;
             }

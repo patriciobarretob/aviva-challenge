@@ -34,6 +34,15 @@ public sealed class FakePaymentProvider(string name) : IPaymentProvider
     /// <summary>Demora del create, para forzar llamadas que se pisan.</summary>
     public TimeSpan CreateDelay { get; set; } = TimeSpan.Zero;
 
+    /// <summary>Se completa cuando un create exitoso ya guardó la orden, antes de responder.</summary>
+    public TaskCompletionSource CreateStored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Si no es null, el create espera esta tarea después de guardar la orden y antes de responder:
+    /// simula un proveedor que ya creó la orden pero cuya respuesta todavía no llega.
+    /// </summary>
+    public Task? HoldCreateResponse { get; set; }
+
     public int CreateCalls;
     public int GetCalls;
     public int ListCalls;
@@ -77,7 +86,14 @@ public sealed class FakePaymentProvider(string name) : IPaymentProvider
             throw CreateError;
         }
 
-        return Seed(method, products);
+        var created = Seed(method, products);
+        CreateStored.TrySetResult();
+        if (HoldCreateResponse is not null)
+        {
+            await HoldCreateResponse;
+        }
+
+        return created;
     }
 
     public Task<ProviderOrder?> GetAsync(string providerOrderId, CancellationToken ct)
