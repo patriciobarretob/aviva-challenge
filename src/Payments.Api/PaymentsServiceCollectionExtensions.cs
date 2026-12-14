@@ -48,7 +48,7 @@ public static class PaymentsServiceCollectionExtensions
             throw new InvalidOperationException("PROVIDER_API_KEY is not set. Copy .env.example to .env and fill in the key.");
         }
 
-        var timeout = TimeSpan.FromSeconds(configuration.GetValue("Providers:TimeoutSeconds", 10));
+        var resilience = configuration.GetSection("Providers:Resilience").Get<ProviderResilienceOptions>() ?? new ProviderResilienceOptions();
 
         AddClient(PagaFacilFeePolicy.Name);
         AddClient(CazaPagosFeePolicy.Name);
@@ -61,7 +61,7 @@ public static class PaymentsServiceCollectionExtensions
         {
             var baseUrl = configuration[$"Providers:{providerName}:BaseUrl"]
                 ?? throw new InvalidOperationException($"Providers:{providerName}:BaseUrl is not set.");
-            services.AddHttpClient(providerName, client => ProviderHttpClientConfig.Apply(client, new Uri(baseUrl), apiKey, timeout));
+            services.AddProviderHttpClient(providerName, new Uri(baseUrl), apiKey, resilience);
         }
     }
 }

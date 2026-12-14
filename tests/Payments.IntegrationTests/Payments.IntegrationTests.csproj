@@ -19,6 +19,7 @@
   <ItemGroup>
     <!-- El mismo proveedor fake de los unit tests, compartido sin un proyecto extra. -->
     <Compile Include="..\Payments.UnitTests\Fakes\FakePaymentProvider.cs" Link="Fakes\FakePaymentProvider.cs" />
+    <Compile Include="..\Payments.UnitTests\Infrastructure\Providers\StubHttp.cs" Link="Fakes\StubHttp.cs" />
   </ItemGroup>
 
   <ItemGroup>

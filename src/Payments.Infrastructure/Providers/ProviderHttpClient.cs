@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Payments.Application.Providers;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 
 namespace Payments.Infrastructure.Providers;
 
@@ -55,6 +57,18 @@ internal sealed class ProviderHttpClient(IHttpClientFactory factory, string prov
         try
         {
             response = await factory.CreateClient(providerName).SendAsync(request, ct);
+        }
+        catch (BrokenCircuitException ex)
+        {
+            // Circuito abierto: el pipeline rechazó la request sin enviarla. Para un create es exacto
+            // (nunca se reintenta, así que no hubo intentos previos). En un GET o PUT el circuito puede
+            // abrirse entre reintentos ya enviados, pero ahí RequestSent no se usa.
+            throw new ProviderUnavailableException(providerName, "circuit open", ex, requestSent: false);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            // Timeout del pipeline (por intento o total): la request salió y no hubo respuesta a tiempo.
+            throw new ProviderUnavailableException(providerName, "timeout", ex);
         }
         catch (HttpRequestException ex) when (ex.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
         {

@@ -18,9 +18,9 @@ public sealed record OrderDto(
 
 public abstract class ApiTestBase : IAsyncDisposable
 {
-    protected ApiTestBase(bool onlyPagaFacil = false)
+    protected ApiTestBase(bool onlyPagaFacil = false, bool realAdapters = false)
     {
-        Factory = new PaymentsApiFactory(onlyPagaFacil);
+        Factory = new PaymentsApiFactory(onlyPagaFacil, realAdapters: realAdapters);
         Client = Factory.CreateClient();
     }
 
