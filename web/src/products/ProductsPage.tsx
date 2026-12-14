@@ -65,6 +65,8 @@ export function ProductsPage() {
   const noProvider = quote.status === 'error' && quote.error instanceof ApiError && quote.error.status === 422
 
   function toggle(id: number) {
+    // Empezar a armar otra orden oculta el resultado de la anterior.
+    setOutcome(null)
     setSelected((current) => {
       const next = new Set(current)
       if (!next.delete(id)) {
@@ -74,12 +76,6 @@ export function ProductsPage() {
     })
   }
 
-  function startOver() {
-    setSelected(new Set())
-    setMode(null)
-    setOutcome(null)
-  }
-
   async function create() {
     if (body === null) {
       return
@@ -87,6 +83,11 @@ export function ProductsPage() {
     const result = await submit(body)
     if (result) {
       setOutcome(result)
+      // Misma regla que la key: si el servidor ya tiene una orden (201 o 202), la selección se limpia.
+      // Sin orden, o con una fallida, se conserva para reintentar la misma compra. El método queda.
+      if ('order' in result) {
+        setSelected(new Set())
+      }
     }
   }
 
@@ -159,7 +160,7 @@ export function ProductsPage() {
                 Crear orden
               </Button>
 
-              {outcome && <OutcomeMessage outcome={outcome} onStartOver={startOver} />}
+              {outcome && <OutcomeMessage outcome={outcome} />}
             </Stack>
           </Paper>
         </Grid.Col>
@@ -242,7 +243,7 @@ function Preview({ quote }: { quote: QuoteState }) {
   }
 }
 
-function OutcomeMessage({ outcome, onStartOver }: { outcome: CreateOutcome; onStartOver: () => void }): ReactElement {
+function OutcomeMessage({ outcome }: { outcome: CreateOutcome }): ReactElement {
   if ('error' in outcome) {
     const { error } = outcome
     return (
@@ -255,14 +256,12 @@ function OutcomeMessage({ outcome, onStartOver }: { outcome: CreateOutcome; onSt
 
   const { order } = outcome
   const actions = (
-    <Group gap="sm" mt="sm">
-      <Button size="xs" variant="default" onClick={onStartOver}>
-        Nueva orden
-      </Button>
+    <>
+      {' '}
       <Anchor component={Link} to="/orders" size="sm">
         Ver órdenes
       </Anchor>
-    </Group>
+    </>
   )
 
   // Un reintento con la misma key devuelve la orden con su estado actual, no una foto del create.

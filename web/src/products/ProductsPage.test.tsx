@@ -166,18 +166,51 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('checkbox', { name: 'Laptop Dell' })).not.toBeChecked()
   })
 
-  it('starts a new order from the result', async () => {
+  // Cuando el servidor ya tiene una orden (201 o 202), la selección se limpia; el método queda.
+  it.each([
+    ['created', 201, 'Created'],
+    ['not confirmed yet', 202, 'Unknown'],
+  ] as const)('clears the products after an order is %s', async (_, code, status) => {
+    const user = userEvent.setup()
+    setup(() => json(order({ status }), code))
+
+    await choose(user, ['Laptop Lenovo', 'Cable USB-C'], 'Efectivo')
+    await user.click(createButton())
+    await screen.findByRole('link', { name: 'Ver órdenes' })
+
+    expect(screen.getByRole('checkbox', { name: 'Laptop Lenovo' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Cable USB-C' })).not.toBeChecked()
+    expect(screen.getByText(/Total: \$0\.00/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Efectivo' })).toBeChecked()
+    expect(createButton()).toBeDisabled()
+  })
+
+  // Sin orden en el servidor (o con una fallida), el usuario reintenta la misma compra.
+  it.each([
+    ['a network error', () => networkError()],
+    ['a failed order', () => problem(503, { orderId: 9, failureReason: 'NoProviderReached' })],
+  ] as const)('keeps the products after %s', async (_, respond) => {
+    const user = userEvent.setup()
+    setup(respond)
+
+    await choose(user, ['Cable USB-C'], 'Efectivo')
+    await user.click(createButton())
+    await screen.findByRole('alert')
+
+    expect(screen.getByRole('checkbox', { name: 'Cable USB-C' })).toBeChecked()
+    expect(createButton()).toBeEnabled()
+  })
+
+  it('hides the result when the next order starts', async () => {
     const user = userEvent.setup()
     setup(() => json(order(), 201))
 
     await choose(user, ['Cable USB-C'], 'Efectivo')
     await user.click(createButton())
-    await user.click(await screen.findByRole('button', { name: 'Nueva orden' }))
+    await screen.findByText(/creada con/)
+    await choose(user, ['Laptop Dell'])
 
-    expect(screen.getByText(/Total: \$0\.00/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Cable USB-C' })).not.toBeChecked()
     expect(screen.queryByText(/creada con/)).not.toBeInTheDocument()
-    expect(createButton()).toBeDisabled()
   })
 
   it('disables the button while sending, so a double click sends one request', async () => {
@@ -217,6 +250,7 @@ describe('ProductsPage', () => {
     await choose(user, ['Cable USB-C'], 'Efectivo')
     await user.click(createButton())
     await screen.findByText(/creada con/)
+    await choose(user, ['Cable USB-C'])
     await user.click(createButton())
     await waitFor(() => expect(creates()).toHaveLength(2))
 
