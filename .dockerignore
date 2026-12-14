@@ -1,0 +1,12 @@
+# Nada de secretos ni artefactos locales en el contexto de build.
+.env
+.git
+.claude
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/TestResults
+tests
+web
+docs

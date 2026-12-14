@@ -1,0 +1,23 @@
+# Levanta todo con: docker compose up --build  (después de copiar .env.example a .env y poner la key)
+name: aviva-payments
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: src/Payments.Api/Dockerfile
+    env_file: .env
+    healthcheck:
+      # La imagen no trae curl: se pide /health con bash y /dev/tcp.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q Healthy <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build: web
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
