@@ -1,0 +1,247 @@
+using Microsoft.Extensions.Logging;
+using Payments.Application.Concurrency;
+using Payments.Application.Idempotency;
+using Payments.Application.Providers;
+using Payments.Domain.Fees;
+using Payments.Domain.Orders;
+
+namespace Payments.Application.Orders;
+
+/// <summary>
+/// Casos de uso de órdenes. Regla general: lo local se guarda primero y el estado local solo
+/// avanza cuando el proveedor confirma. Todas las operaciones sobre una orden toman su lock,
+/// así una lectura nunca reconcilia una orden cuyo create sigue en vuelo.
+/// Se registra como singleton.
+/// </summary>
+public sealed class OrdersService(
+    IOrderRepository repository,
+    IIdempotencyStore idempotency,
+    ProviderSelector selector,
+    ProviderRegistry providers,
+    KeyedLock locks,
+    TimeProvider time,
+    ILogger<OrdersService> logger)
+{
+    // Serializa las reconciliaciones para que dos órdenes Unknown con el mismo payload no se
+    // vinculen a la misma orden del proveedor al mismo tiempo.
+    private readonly SemaphoreSlim _reconcileLock = new(1, 1);
+
+    public async Task<Order> CreateAsync(string idempotencyKey, CreateOrderCommand command, CancellationToken ct)
+    {
+        // La creación compartida no usa el token de esta request: si el primer cliente se
+        // desconecta, las demás requests con la misma key siguen esperando el mismo resultado.
+        var orderId = await idempotency.GetOrCreateAsync(idempotencyKey, command.Fingerprint(), () => CreateNewAsync(command));
+        return repository.Get(orderId)!;
+    }
+
+    public IReadOnlyList<Order> List() => repository.List();
+
+    public async Task<OrderView?> GetAsync(int id, CancellationToken ct)
+    {
+        var order = repository.Get(id);
+        if (order is null)
+        {
+            return null;
+        }
+
+        using (await locks.AcquireAsync(id, ct))
+        {
+            var provider = providers.Get(order.ProviderName);
+            try
+            {
+                switch (order.Status)
+                {
+                    case OrderStatus.Creating or OrderStatus.Unknown:
+                        await ReconcileAsync(order, provider, ct);
+                        break;
+                    case OrderStatus.Failed:
+                        // No existe del lado del proveedor: no hay nada que consultar.
+                        break;
+                    default:
+                        await RefreshAsync(order, provider, ct);
+                        break;
+                }
+
+                return new OrderView(order, Stale: false);
+            }
+            catch (ProviderUnavailableException ex)
+            {
+                logger.LogWarning(ex, "Order {OrderId}: {Provider} unavailable, returning local data", order.Id, order.ProviderName);
+                return new OrderView(order, Stale: true);
+            }
+        }
+    }
+
+    public async Task<Order?> PayAsync(int id, CancellationToken ct)
+    {
+        var order = repository.Get(id);
+        if (order is null)
+        {
+            return null;
+        }
+
+        using (await locks.AcquireAsync(id, ct))
+        {
+            // Valida antes de llamar al proveedor: pagar una orden cancelada es 409 sin tocarlo.
+            order.EnsureCanPay();
+            if (order.Status == OrderStatus.Paid)
+            {
+                return order;
+            }
+
+            await providers.Get(order.ProviderName).PayAsync(order.ProviderOrderId!, ct);
+            order.Pay();
+            return order;
+        }
+    }
+
+    public async Task<Order?> CancelAsync(int id, CancellationToken ct)
+    {
+        var order = repository.Get(id);
+        if (order is null)
+        {
+            return null;
+        }
+
+        using (await locks.AcquireAsync(id, ct))
+        {
+            // Valida antes de llamar al proveedor: cancelar una orden pagada es 409 sin tocarlo.
+            order.EnsureCanCancel();
+            if (order.Status == OrderStatus.Cancelled)
+            {
+                return order;
+            }
+
+            await providers.Get(order.ProviderName).CancelAsync(order.ProviderOrderId!, ct);
+            order.Cancel();
+            return order;
+        }
+    }
+
+    private async Task<int> CreateNewAsync(CreateOrderCommand command)
+    {
+        // Si algo de esto lanza, no se guardó nada y la Idempotency-Key se libera.
+        var amount = Order.CalculateAmount(command.Products);
+        var quote = selector.SelectCheapest(amount, command.Method);
+        var provider = providers.Get(quote.ProviderName);
+        var order = Order.Create(repository.NextId(), command.Method, command.Products, quote.ProviderName, time.GetUtcNow());
+
+        // El lock se toma antes de guardar, así nadie puede leer la orden en Creating sin esperar.
+        using (await locks.AcquireAsync(order.Id, CancellationToken.None))
+        {
+            repository.Add(order);
+            try
+            {
+                var created = await provider.CreateAsync(order.Method, order.Products, CancellationToken.None);
+                order.MarkCreated(created.Id, created.Fees, created.Taxes);
+                WarnIfFeesDiffer(order, quote);
+            }
+            catch (ProviderRejectedException ex)
+            {
+                logger.LogWarning(ex, "Order {OrderId}: {Provider} rejected the create", order.Id, order.ProviderName);
+                order.MarkFailed();
+            }
+            catch (Exception ex)
+            {
+                // Timeout, red, 5xx, o una respuesta que no pudimos leer: el proveedor pudo haberla
+                // creado. Queda Unknown y se reconcilia al leer el detalle. No se reintenta el POST.
+                logger.LogWarning(ex, "Order {OrderId}: create at {Provider} has an unknown outcome", order.Id, order.ProviderName);
+                order.MarkUnknown();
+            }
+        }
+
+        return order.Id;
+    }
+
+    private async Task RefreshAsync(Order order, IPaymentProvider provider, CancellationToken ct)
+    {
+        var remote = await provider.GetAsync(order.ProviderOrderId!, ct);
+        if (remote is null)
+        {
+            logger.LogWarning("Order {OrderId}: {Provider} does not know order {ProviderOrderId}",
+                order.Id, order.ProviderName, order.ProviderOrderId);
+            return;
+        }
+
+        ApplyProviderStatus(order, remote.Status);
+    }
+
+    private async Task ReconcileAsync(Order order, IPaymentProvider provider, CancellationToken ct)
+    {
+        await _reconcileLock.WaitAsync(ct);
+        try
+        {
+            var candidates = await provider.ListAsync(ct);
+            var linkedIds = repository.List()
+                .Where(o => o.ProviderName == order.ProviderName && o.ProviderOrderId is not null)
+                .Select(o => o.ProviderOrderId!)
+                .ToHashSet();
+
+            var result = ReconciliationMatcher.Match(order, candidates, linkedIds);
+            switch (result.Kind)
+            {
+                case MatchKind.One:
+                    order.MarkCreated(result.Match!.Id, result.Match.Fees, result.Match.Taxes);
+                    ApplyProviderStatus(order, result.Match.Status);
+                    logger.LogInformation("Order {OrderId}: reconciled with {Provider} order {ProviderOrderId}",
+                        order.Id, order.ProviderName, result.Match.Id);
+                    break;
+                case MatchKind.None:
+                    order.MarkFailed();
+                    logger.LogInformation("Order {OrderId}: not found at {Provider}, marked as failed", order.Id, order.ProviderName);
+                    break;
+                case MatchKind.Many:
+                    logger.LogWarning("Order {OrderId}: several orders at {Provider} match, it stays unknown",
+                        order.Id, order.ProviderName);
+                    break;
+            }
+        }
+        finally
+        {
+            _reconcileLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Aplica el estado del proveedor solo si la orden local está en Created. Si se contradicen
+    /// (por ejemplo, local Paid y proveedor Cancelled) se queda lo local y se registra un warning.
+    /// </summary>
+    private void ApplyProviderStatus(Order order, ProviderOrderStatus remote)
+    {
+        var expected = remote switch
+        {
+            ProviderOrderStatus.Paid => OrderStatus.Paid,
+            ProviderOrderStatus.Cancelled => OrderStatus.Cancelled,
+            _ => OrderStatus.Created,
+        };
+
+        if (order.Status == expected)
+        {
+            return;
+        }
+
+        if (order.Status == OrderStatus.Created && expected == OrderStatus.Paid)
+        {
+            order.Pay();
+        }
+        else if (order.Status == OrderStatus.Created && expected == OrderStatus.Cancelled)
+        {
+            order.Cancel();
+        }
+        else
+        {
+            logger.LogWarning("Order {OrderId}: status conflict, local {LocalStatus} but {Provider} says {RemoteStatus}; keeping local",
+                order.Id, order.Status, order.ProviderName, remote);
+        }
+    }
+
+    private void WarnIfFeesDiffer(Order order, ProviderQuote quote)
+    {
+        var providerTotal = order.Fees.Sum(f => f.Amount);
+        if (providerTotal != quote.Fee)
+        {
+            logger.LogWarning("Order {OrderId}: {Provider} charged fees {ProviderFees} but the local rules expected {LocalFee}",
+                order.Id, order.ProviderName, providerTotal, quote.Fee);
+        }
+    }
+}
