@@ -36,12 +36,7 @@ public sealed class OrdersController(OrdersService orders) : ControllerBase
                 detail: $"Send a unique Idempotency-Key header (1 to {MaxIdempotencyKeyLength} characters) per order.");
         }
 
-        // Los null se pasan tal cual: el dominio los rechaza con InvalidOrderException (400).
-        var products = request.Products!
-            .Select(p => p is null ? null! : new Product(p.Name ?? string.Empty, p.UnitPrice))
-            .ToList();
-
-        var order = await orders.CreateAsync(idempotencyKey, new CreateOrderCommand(request.PaymentMode!.Value, products), ct);
+        var order = await orders.CreateAsync(idempotencyKey, ToCommand(request), ct);
         var body = OrderResponse.From(order);
 
         return order.Status switch
@@ -55,6 +50,18 @@ public sealed class OrdersController(OrdersService orders) : ControllerBase
             _ => CreatedAtAction(nameof(Get), new { id = order.Id }, body),
         };
     }
+
+    /// <summary>
+    /// Vista previa para la UI: qué proveedor elegiría el create y con qué comisión, según las reglas
+    /// locales. No crea nada, no llama a proveedores y no necesita Idempotency-Key.
+    /// </summary>
+    [HttpPost("quote")]
+    public QuoteResponse Quote(CreateOrderRequest request) => QuoteResponse.From(orders.Quote(ToCommand(request)));
+
+    // Los null se pasan tal cual: el dominio los rechaza con InvalidOrderException (400).
+    private static CreateOrderCommand ToCommand(CreateOrderRequest request) => new(
+        request.PaymentMode!.Value,
+        request.Products!.Select(p => p is null ? null! : new Product(p.Name ?? string.Empty, p.UnitPrice)).ToList());
 
     /// <summary>Lista local: no consulta a los proveedores, así funciona aunque estén caídos.</summary>
     [HttpGet]

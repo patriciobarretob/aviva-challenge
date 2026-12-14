@@ -37,6 +37,17 @@ public sealed class OrdersService(
 
     public IReadOnlyList<Order> List() => repository.List();
 
+    /// <summary>
+    /// Cotiza sin crear nada ni llamar a proveedores: las mismas validaciones y el mismo ranking que
+    /// usa el create con las reglas locales. Es una estimación: el create puede terminar en otro
+    /// proveedor (fallback) y la orden guarda las comisiones que el proveedor cobre de verdad.
+    /// </summary>
+    public OrderQuote Quote(CreateOrderCommand command)
+    {
+        var amount = Order.CalculateAmount(command.Products);
+        return new OrderQuote(amount, selector.RankByFee(amount, command.Method));
+    }
+
     public async Task<OrderView?> GetAsync(int id, CancellationToken ct)
     {
         var order = repository.Get(id);
