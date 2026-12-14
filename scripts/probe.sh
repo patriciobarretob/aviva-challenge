@@ -107,6 +107,10 @@ call GET "$PAGA/Order"
 section "CazaPagos: list (first call, cold start)"
 call GET "$CAZA/Order"
 
+section "Own reference: is an extra field accepted and echoed back? (would replace the reconciliation heuristic)"
+call POST "$PAGA/Order" '{"method":"Cash","reference":"probe-ref-1","externalId":"probe-ref-1","products":[{"name":"Probe item","unitPrice":10}]}'
+call POST "$CAZA/Order" '{"method":"Transfer","reference":"probe-ref-1","externalId":"probe-ref-1","products":[{"name":"Probe item","unitPrice":10}]}'
+
 section "CazaPagos: create CreditCard and Transfer"
 call POST "$CAZA/Order" "$(order_body CreditCard 1200)"
 CAZA_A=$(jq -r '.orderId // empty' <<<"$LAST_BODY" 2>/dev/null)
