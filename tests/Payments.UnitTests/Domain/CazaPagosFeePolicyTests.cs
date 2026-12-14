@@ -22,8 +22,8 @@ public class CazaPagosFeePolicyTests
         Assert.Equal(expected, _policy.Supports(method));
     }
 
-    // Tier upper bounds are inclusive: "between 0 and 1500" includes 1500
-    // because the next tier says "greater than 1500".
+    // El límite superior de cada tramo es inclusivo: "entre 0 y 1500" incluye 1500
+    // porque el siguiente tramo dice "mayor a 1500".
     public static TheoryData<decimal, decimal> CardCases => new()
     {
         { 0.01m, 0.00m },     // 2%   -> 0.0002
@@ -43,8 +43,8 @@ public class CazaPagosFeePolicyTests
 
     public static TheoryData<decimal, decimal> TransferCases => new()
     {
-        { 0.01m, 5.00m },     // flat 5
-        { 500m, 5.00m },      // flat 5
+        { 0.01m, 5.00m },     // fijo 5
+        { 500m, 5.00m },      // fijo 5
         { 500.01m, 12.50m },  // 2.5% -> 12.50025
         { 1000m, 25.00m },    // 2.5%
         { 1000.01m, 20.00m }, // 2%   -> 20.0002
@@ -61,7 +61,7 @@ public class CazaPagosFeePolicyTests
     [Fact]
     public void Card_tiers_are_not_monotonic_at_the_edge()
     {
-        // Expected from the brief's table: one cent more crosses into a cheaper rate.
+        // Esperado según la tabla del brief: un centavo más cae en una tasa más barata.
         var atEdge = _policy.CalculateFee(1500m, PaymentMethod.Card);
         var justAbove = _policy.CalculateFee(1500.01m, PaymentMethod.Card);
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Probe the two payment providers to learn what the swagger does not say:
-# real create responses, error codes, repeated transitions, Quote vs fee table,
-# latency and rate limiting.
+# Prueba los dos proveedores de pago para saber lo que el swagger no dice:
+# respuestas reales del create, códigos de error, transiciones repetidas, Quote vs
+# tabla de comisiones, latencia y rate limiting.
 #
-# Usage:
-#   scripts/probe.sh            needs PROVIDER_API_KEY in the environment
-#   scripts/probe.sh --no-key   only checks reachability, auth error and cold start
+# Uso:
+#   scripts/probe.sh            necesita PROVIDER_API_KEY en el entorno
+#   scripts/probe.sh --no-key   solo revisa conectividad, error de auth y cold start
 #
-# The key is passed to curl through a process substitution, so it never shows up
-# in the command line, the process list or this script's output.
-# Note: with a key this creates and changes real orders at both providers.
+# La key le llega a curl por process substitution, así que nunca aparece en la
+# línea de comandos, en la lista de procesos ni en la salida del script.
+# Ojo: con key, esto crea y modifica órdenes reales en ambos proveedores.
 
 set -uo pipefail
 
@@ -26,7 +26,7 @@ fi
 LAST_BODY=""
 
 # call METHOD URL [JSON_BODY]
-# Prints the status code, total time and the response body (pretty if JSON).
+# Imprime el código de estado, el tiempo total y el body de la respuesta (formateado si es JSON).
 call() {
   local method="$1" url="$2" body="${3:-}"
   local out code time

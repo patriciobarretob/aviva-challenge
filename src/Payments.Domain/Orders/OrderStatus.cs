@@ -2,18 +2,18 @@ namespace Payments.Domain.Orders;
 
 public enum OrderStatus
 {
-    /// <summary>Saved locally, provider call in flight.</summary>
+    /// <summary>Guardada localmente, con la llamada al proveedor en curso.</summary>
     Creating,
 
-    /// <summary>The provider confirmed the order.</summary>
+    /// <summary>El proveedor confirmó la orden.</summary>
     Created,
 
     Paid,
     Cancelled,
 
-    /// <summary>The provider rejected the order, or reconciliation found it was never created.</summary>
+    /// <summary>El proveedor rechazó la orden, o la reconciliación encontró que nunca se creó.</summary>
     Failed,
 
-    /// <summary>The create call ended without a clear answer. Resolved by reconciliation.</summary>
+    /// <summary>La llamada de creación terminó sin una respuesta clara. Se resuelve con la reconciliación.</summary>
     Unknown,
 }

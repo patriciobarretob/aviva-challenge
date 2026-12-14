@@ -1,9 +1,9 @@
 namespace Payments.Domain.Fees;
 
 /// <summary>
-/// Picks the provider with the lowest rounded fee among those that support the method.
-/// Policies are compared in registration order and only a strictly lower fee replaces
-/// the current best, so a tie goes to the first registered provider.
+/// Elige el proveedor con la comisión redondeada más baja entre los que soportan el método.
+/// Las políticas se comparan en orden de registro y solo una comisión estrictamente menor
+/// reemplaza a la mejor actual, así que un empate lo gana el primer proveedor registrado.
 /// </summary>
 public sealed class ProviderSelector(IEnumerable<IFeePolicy> policies)
 {

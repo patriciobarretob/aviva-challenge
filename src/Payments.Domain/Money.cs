@@ -1,8 +1,8 @@
 namespace Payments.Domain;
 
 /// <summary>
-/// Rounding rule for every money amount: 2 decimals, midpoint away from zero
-/// (0.125 becomes 0.13, not 0.12 as banker's rounding would give).
+/// Regla de redondeo para todo monto de dinero: 2 decimales, el punto medio se aleja de cero
+/// (0.125 queda en 0.13, no en 0.12 como daría el redondeo bancario).
 /// </summary>
 public static class Money
 {

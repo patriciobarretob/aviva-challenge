@@ -7,11 +7,11 @@ public class OrderTransitionTests
 {
     public enum OrderAction { Pay, Cancel, MarkCreated, MarkUnknown, MarkFailed }
 
-    // Expected status after the action, or null when the action must be rejected.
-    // Every (status, action) pair is listed so the whole state machine is visible in one place.
+    // Estado esperado después de la acción, o null cuando la acción debe rechazarse.
+    // Se listan todos los pares (estado, acción) para ver la máquina de estados completa en un solo lugar.
     public static TheoryData<OrderStatus, OrderAction, OrderStatus?> Transitions => new()
     {
-        // Pay: only from Created. Paying a Paid order is a no-op.
+        // Pay: solo desde Created. Pagar una orden Paid no hace nada.
         { OrderStatus.Creating, OrderAction.Pay, null },
         { OrderStatus.Created, OrderAction.Pay, OrderStatus.Paid },
         { OrderStatus.Paid, OrderAction.Pay, OrderStatus.Paid },
@@ -19,7 +19,7 @@ public class OrderTransitionTests
         { OrderStatus.Failed, OrderAction.Pay, null },
         { OrderStatus.Unknown, OrderAction.Pay, null },
 
-        // Cancel: only from Created. Cancelling a Cancelled order is a no-op.
+        // Cancel: solo desde Created. Cancelar una orden Cancelled no hace nada.
         { OrderStatus.Creating, OrderAction.Cancel, null },
         { OrderStatus.Created, OrderAction.Cancel, OrderStatus.Cancelled },
         { OrderStatus.Paid, OrderAction.Cancel, null },
@@ -27,7 +27,7 @@ public class OrderTransitionTests
         { OrderStatus.Failed, OrderAction.Cancel, null },
         { OrderStatus.Unknown, OrderAction.Cancel, null },
 
-        // MarkCreated: provider confirmed the order (directly or by reconciliation).
+        // MarkCreated: el proveedor confirmó la orden (directo o por reconciliación).
         { OrderStatus.Creating, OrderAction.MarkCreated, OrderStatus.Created },
         { OrderStatus.Created, OrderAction.MarkCreated, null },
         { OrderStatus.Paid, OrderAction.MarkCreated, null },
@@ -35,7 +35,7 @@ public class OrderTransitionTests
         { OrderStatus.Failed, OrderAction.MarkCreated, null },
         { OrderStatus.Unknown, OrderAction.MarkCreated, OrderStatus.Created },
 
-        // MarkUnknown: the create call ended without a clear answer. Only while Creating.
+        // MarkUnknown: la llamada de creación terminó sin respuesta clara. Solo desde Creating.
         { OrderStatus.Creating, OrderAction.MarkUnknown, OrderStatus.Unknown },
         { OrderStatus.Created, OrderAction.MarkUnknown, null },
         { OrderStatus.Paid, OrderAction.MarkUnknown, null },
@@ -43,7 +43,7 @@ public class OrderTransitionTests
         { OrderStatus.Failed, OrderAction.MarkUnknown, null },
         { OrderStatus.Unknown, OrderAction.MarkUnknown, null },
 
-        // MarkFailed: the provider rejected the order, or reconciliation found nothing.
+        // MarkFailed: el proveedor rechazó la orden, o la reconciliación no encontró nada.
         { OrderStatus.Creating, OrderAction.MarkFailed, OrderStatus.Failed },
         { OrderStatus.Created, OrderAction.MarkFailed, null },
         { OrderStatus.Paid, OrderAction.MarkFailed, null },
@@ -71,8 +71,8 @@ public class OrderTransitionTests
         }
     }
 
-    // The application checks EnsureCanPay / EnsureCanCancel before calling the provider,
-    // so they must agree with Pay / Cancel and must not change the state.
+    // La aplicación llama EnsureCanPay / EnsureCanCancel antes de llamar al proveedor,
+    // así que deben coincidir con Pay / Cancel y no deben cambiar el estado.
     [Theory]
     [MemberData(nameof(Transitions))]
     public void Ensure_checks_agree_with_pay_and_cancel(OrderStatus from, OrderAction action, OrderStatus? expected)
@@ -147,7 +147,7 @@ public class OrderTransitionTests
         Assert.Equal(2.40m, order.Taxes[0].Amount);
     }
 
-    // Fees and taxes come from our own adapters, so a null is a bug on our side.
+    // Comisiones e impuestos vienen de nuestros adapters, así que un null es un bug nuestro.
     [Fact]
     public void MarkCreated_rejects_null_fees_or_taxes()
     {

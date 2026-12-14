@@ -15,8 +15,8 @@ public class ProviderSelectorTests
         { 1000m, PaymentMethod.Card, "PagaFacil", 10.00m },     // 10.00 vs 20.00
         { 5000m, PaymentMethod.Card, "PagaFacil", 50.00m },     // 50.00 vs 75.00
         { 5000.01m, PaymentMethod.Card, "CazaPagos", 25.00m },  // 50.00 vs 25.00
-        { 3421m, PaymentMethod.Cash, "PagaFacil", 15.00m },     // only PagaFacil
-        { 3421m, PaymentMethod.Transfer, "CazaPagos", 68.42m }, // only CazaPagos
+        { 3421m, PaymentMethod.Cash, "PagaFacil", 15.00m },     // solo PagaFacil
+        { 3421m, PaymentMethod.Transfer, "CazaPagos", 68.42m }, // solo CazaPagos
     };
 
     [Theory]
@@ -33,7 +33,7 @@ public class ProviderSelectorTests
     [Fact]
     public void Tie_on_rounded_fee_goes_to_the_first_registered_provider()
     {
-        // Card 0.01: PagaFacil 0.0001 and CazaPagos 0.0002 both round to 0.00.
+        // Card 0.01: PagaFacil 0.0001 y CazaPagos 0.0002 redondean ambos a 0.00.
         var pagaFirst = new ProviderSelector([PagaFacil, CazaPagos]).SelectCheapest(0.01m, PaymentMethod.Card);
         var cazaFirst = new ProviderSelector([CazaPagos, PagaFacil]).SelectCheapest(0.01m, PaymentMethod.Card);
 

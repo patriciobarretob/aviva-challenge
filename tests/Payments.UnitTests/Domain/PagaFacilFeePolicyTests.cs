@@ -34,7 +34,7 @@ public class PagaFacilFeePolicyTests
     public static TheoryData<decimal, decimal> CardCases => new()
     {
         { 0.01m, 0.00m },     // 0.0001
-        { 0.50m, 0.01m },     // 0.005, midpoint rounds away from zero
+        { 0.50m, 0.01m },     // 0.005, el punto medio se aleja de cero
         { 1500m, 15.00m },
         { 5000m, 50.00m },
         { 5000.01m, 50.00m }, // 50.0001

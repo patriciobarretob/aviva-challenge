@@ -66,8 +66,8 @@ public class OrderCreationTests
         Assert.Throws<InvalidOrderException>(() => Order.Create(1, PaymentMethod.Card, [], "PagaFacil", Now));
     }
 
-    // Products arrive from user input (JSON), so a null can show up at runtime even though
-    // the type says it cannot. It must be a 400-style error, not a NullReferenceException.
+    // Los productos llegan del usuario (JSON), así que un null puede aparecer en ejecución aunque
+    // el tipo diga que no. Debe ser un error tipo 400, no una NullReferenceException.
     [Fact]
     public void Null_product_list_is_invalid()
     {

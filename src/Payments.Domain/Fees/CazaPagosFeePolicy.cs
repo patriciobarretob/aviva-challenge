@@ -1,8 +1,8 @@
 namespace Payments.Domain.Fees;
 
 /// <summary>
-/// Tier upper bounds are inclusive: "between 0 and 1500" includes 1500 because the
-/// next tier says "greater than 1500". Same reading for 500, 1000 and 5000.
+/// El límite superior de cada tramo es inclusivo: "entre 0 y 1500" incluye 1500 porque el
+/// siguiente tramo dice "mayor a 1500". Misma lectura para 500, 1000 y 5000.
 /// </summary>
 public sealed class CazaPagosFeePolicy : IFeePolicy
 {

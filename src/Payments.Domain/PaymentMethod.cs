@@ -1,8 +1,8 @@
 namespace Payments.Domain;
 
 /// <summary>
-/// Our own payment methods. Each provider adapter maps them to its contract
-/// (for example Card is "CreditCard" at CazaPagos).
+/// Métodos de pago propios. Cada adapter de proveedor los traduce a su contrato
+/// (por ejemplo, Card es "CreditCard" en CazaPagos).
 /// </summary>
 public enum PaymentMethod
 {
