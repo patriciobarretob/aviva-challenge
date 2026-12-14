@@ -1,10 +1,21 @@
-import type { Order, Product } from '../api/types'
+import type { Order, Product, Quote } from '../api/types'
 
 export const products: Product[] = [
   { id: 1, name: 'Laptop Lenovo', unitPrice: 2221 },
   { id: 2, name: 'Laptop Dell', unitPrice: 1200 },
   { id: 8, name: 'Cable USB-C', unitPrice: 120 },
 ]
+
+export const quote = (overrides: Partial<Quote> = {}): Quote => ({
+  amount: 3421,
+  provider: 'PagaFacil',
+  fee: 34.21,
+  ranking: [
+    { provider: 'PagaFacil', fee: 34.21 },
+    { provider: 'CazaPagos', fee: 51.32 },
+  ],
+  ...overrides,
+})
 
 export function order(overrides: Partial<Order> = {}): Order {
   return {

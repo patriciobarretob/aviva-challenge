@@ -1,30 +1,41 @@
-import { AppShell, Button, Container, Group, Title } from '@mantine/core'
+import { AppShell, Container, Group, Text, UnstyledButton } from '@mantine/core'
 import { NavLink, Route, Routes } from 'react-router'
 import { OrdersPage } from './orders/OrdersPage'
 import { ProductsPage } from './products/ProductsPage'
 
+const links = [
+  { to: '/', label: 'Productos' },
+  { to: '/orders', label: 'Órdenes' },
+]
+
 export default function App() {
   return (
     <AppShell header={{ height: 60 }} padding="md">
-      <AppShell.Header>
+      {/* Banda negra en ambos temas: es la marca de la app. */}
+      <AppShell.Header bg="#121518" c="white" withBorder={false}>
         <Container size="lg" h="100%">
           <Group h="100%" justify="space-between" wrap="nowrap">
-            <Title order={3} fz={{ base: 'h4', sm: 'h3' }} style={{ whiteSpace: 'nowrap' }}>
+            <Text ff="heading" fw={700} fz={{ base: 17, sm: 20 }} style={{ whiteSpace: 'nowrap' }}>
               Órdenes de pago
-            </Title>
-            <Group gap="xs" wrap="nowrap">
-              <Button component={NavLink} to="/" end variant="subtle" size="compact-md">
-                Productos
-              </Button>
-              <Button component={NavLink} to="/orders" variant="subtle" size="compact-md">
-                Órdenes
-              </Button>
+            </Text>
+            <Group gap={4} wrap="nowrap">
+              {links.map((link) => (
+                <UnstyledButton
+                  key={link.to}
+                  component={NavLink}
+                  to={link.to}
+                  end
+                  className="nav"
+                >
+                  {link.label}
+                </UnstyledButton>
+              ))}
             </Group>
           </Group>
         </Container>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size="lg">
+        <Container size="lg" py="md">
           <Routes>
             <Route path="/" element={<ProductsPage />} />
             <Route path="/orders" element={<OrdersPage />} />

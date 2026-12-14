@@ -2,16 +2,23 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { deferred, json, mockFetch, networkError, problem, type SentRequest } from '../test/fetchMock'
-import { order, products } from '../test/data'
+import { order, products, quote } from '../test/data'
 import { renderPage } from '../test/render'
 import { ProductsPage } from './ProductsPage'
 
-/** Catálogo fijo; las creaciones responden lo que diga createResponse. */
-function setup(createResponse: (request: SentRequest) => Response | Promise<Response>) {
-  const sent = mockFetch((request) => (request.method === 'GET' ? json(products) : createResponse(request)))
+type Responder = (request: SentRequest) => Response | Promise<Response>
+
+/** Catálogo fijo; la cotización y las creaciones responden lo que diga cada test. */
+function setup(createResponse: Responder, quoteResponse: Responder = () => json(quote())) {
+  const sent = mockFetch((request) => {
+    if (request.method === 'GET') return json(products)
+    if (request.url === '/api/orders/quote') return quoteResponse(request)
+    return createResponse(request)
+  })
   renderPage(<ProductsPage />)
-  const creates = () => sent.filter((r) => r.method === 'POST')
-  return { creates }
+  const creates = () => sent.filter((r) => r.method === 'POST' && r.url === '/api/orders')
+  const quotes = () => sent.filter((r) => r.url === '/api/orders/quote')
+  return { creates, quotes }
 }
 
 async function choose(user: ReturnType<typeof userEvent.setup>, productNames: string[], method?: string) {
@@ -108,6 +115,69 @@ describe('ProductsPage', () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver órdenes' })).toHaveAttribute('href', '/orders')
+  })
+
+  it('previews the provider and the fee before creating', async () => {
+    const user = userEvent.setup()
+    const { quotes } = setup(() => json(order(), 201))
+
+    await choose(user, ['Laptop Lenovo', 'Laptop Dell'], 'Tarjeta')
+
+    expect(await screen.findByText(/Se cobrará con PagaFacil/)).toBeInTheDocument()
+    expect(screen.getByText(/Comisión estimada: \$34\.21/)).toBeInTheDocument()
+    expect(screen.getByText(/CazaPagos: \$51\.32/)).toBeInTheDocument()
+    expect(quotes().at(-1)!.body).toEqual({
+      paymentMode: 'Card',
+      products: [
+        { name: 'Laptop Lenovo', unitPrice: 2221 },
+        { name: 'Laptop Dell', unitPrice: 1200 },
+      ],
+    })
+  })
+
+  it('does not ask for a quote until there are products and a method', async () => {
+    const user = userEvent.setup()
+    const { quotes } = setup(() => json(order(), 201))
+
+    await choose(user, ['Laptop Lenovo'])
+    await new Promise((r) => setTimeout(r, 400))
+
+    expect(quotes()).toHaveLength(0)
+  })
+
+  it('explains and blocks the order when no provider accepts the method', async () => {
+    const user = userEvent.setup()
+    setup(() => json(order(), 201), () => problem(422))
+
+    await choose(user, ['Cable USB-C'], 'Transferencia')
+
+    expect(await screen.findByText(/Ningún proveedor acepta ese método de pago/)).toBeInTheDocument()
+    expect(createButton()).toBeDisabled()
+  })
+
+  it('removes a product from the summary', async () => {
+    const user = userEvent.setup()
+    setup(() => json(order(), 201))
+
+    await choose(user, ['Laptop Lenovo', 'Laptop Dell'])
+    await user.click(screen.getByRole('button', { name: 'Quitar Laptop Dell' }))
+
+    expect(screen.getByText(/Total: \$2,221\.00/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Laptop Dell' })).not.toBeChecked()
+  })
+
+  it('starts a new order from the result', async () => {
+    const user = userEvent.setup()
+    setup(() => json(order(), 201))
+
+    await choose(user, ['Cable USB-C'], 'Efectivo')
+    await user.click(createButton())
+    await user.click(await screen.findByRole('button', { name: 'Nueva orden' }))
+
+    expect(screen.getByText(/Total: \$0\.00/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Cable USB-C' })).not.toBeChecked()
+    expect(screen.queryByText(/creada con/)).not.toBeInTheDocument()
+    expect(createButton()).toBeDisabled()
   })
 
   it('disables the button while sending, so a double click sends one request', async () => {

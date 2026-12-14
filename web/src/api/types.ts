@@ -33,6 +33,14 @@ export interface Order {
   stale?: boolean
 }
 
+/** Vista previa del create: el proveedor más barato según las reglas locales y el ranking completo. */
+export interface Quote {
+  amount: number
+  provider: string
+  fee: number
+  ranking: { provider: string; fee: number }[]
+}
+
 export interface CreateOrderBody {
   paymentMode: PaymentMode
   products: { name: string; unitPrice: number }[]

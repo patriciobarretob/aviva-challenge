@@ -65,9 +65,48 @@ describe('OrdersPage', () => {
     setup([order({ orderId: 1 })], (r) => (r.url.endsWith('/cancel') ? problem(status) : undefined))
 
     await user.click(within(await row(1)).getByRole('button', { name: 'Cancelar' }))
+    await user.click(await screen.findByRole('button', { name: 'Sí, cancelar' }))
 
     expect(await screen.findByText(message)).toBeInTheDocument()
     expect(within(await row(1)).getByText('Creada')).toBeInTheDocument()
+  })
+
+  it('asks for confirmation before cancelling', async () => {
+    const user = userEvent.setup()
+    const sent = setup([order({ orderId: 1 })], (r) => (r.url.endsWith('/cancel') ? json(order({ orderId: 1, status: 'Cancelled' })) : undefined))
+    const cancels = () => sent.filter((r) => r.url.endsWith('/cancel'))
+
+    await user.click(within(await row(1)).getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByText(/¿Cancelar la orden #1\?/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(cancels()).toHaveLength(0)
+
+    await user.click(within(await row(1)).getByRole('button', { name: 'Cancelar' }))
+    await user.click(await screen.findByRole('button', { name: 'Sí, cancelar' }))
+    expect(await within(await row(1)).findByText('Cancelada')).toBeInTheDocument()
+    expect(cancels()).toHaveLength(1)
+  })
+
+  it('filters by status from the summary', async () => {
+    const user = userEvent.setup()
+    setup([order({ orderId: 1, status: 'Created' }), order({ orderId: 2, status: 'Paid' })])
+
+    await user.click(await screen.findByRole('button', { name: /Pagadas 1/ }))
+
+    expect(screen.queryByText('#1')).not.toBeInTheDocument()
+    expect(screen.getByText('#2')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Todas 2/ }))
+    expect(screen.getByText('#1')).toBeInTheDocument()
+  })
+
+  it('searches by order number', async () => {
+    const user = userEvent.setup()
+    setup([order({ orderId: 1 }), order({ orderId: 2 })])
+
+    await user.type(await screen.findByRole('textbox', { name: 'Buscar orden' }), '2')
+
+    expect(screen.queryByText('#1')).not.toBeInTheDocument()
+    expect(screen.getByText('#2')).toBeInTheDocument()
   })
 
   it('says the list could not be loaded without blaming a provider', async () => {

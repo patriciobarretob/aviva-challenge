@@ -1,4 +1,4 @@
-import type { CreateOrderBody, Order, Product } from './types'
+import type { CreateOrderBody, Order, Product, Quote } from './types'
 
 /**
  * Error de la API. status 0 significa que no hubo respuesta (sin red o servidor caído).
@@ -51,6 +51,14 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(body),
+    }),
+
+  quoteOrder: (body: CreateOrderBody, signal?: AbortSignal) =>
+    request<Quote>('/api/orders/quote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
     }),
 
   payOrder: (id: number) => request<Order>(`/api/orders/${id}/pay`, POST),
