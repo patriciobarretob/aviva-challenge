@@ -67,7 +67,7 @@ public class OrdersServiceCreateTests
 
         await _f.CreateAsync(PaymentMethod.Cash, 100m);
 
-        Assert.Single(_f.Warnings());
+        Assert.Single(_f.FeeWarnings());
     }
 
     [Fact]
@@ -77,7 +77,73 @@ public class OrdersServiceCreateTests
 
         await _f.CreateAsync(PaymentMethod.Cash, 100m);
 
-        Assert.Empty(_f.Warnings());
+        Assert.Empty(_f.FeeWarnings());
+    }
+
+    // ---- Fallback: solo si la request nunca llegó al proveedor más barato
+
+    [Fact]
+    public async Task Falls_back_to_the_next_cheapest_provider_when_the_request_never_reached_the_cheapest()
+    {
+        _f.PagaFacil.CreateError = FakePaymentProvider.NotReached("PagaFacil");
+        _f.CazaPagos.Fees = [new("Card Fee", 20.00m)];
+
+        // Card 1000: PagaFacil 10.00 (más barato, no alcanzable) y luego CazaPagos 20.00.
+        var order = await _f.CreateAsync(PaymentMethod.Card, 1000m);
+
+        Assert.Equal(OrderStatus.Created, order.Status);
+        Assert.Equal("CazaPagos", order.ProviderName);
+        Assert.Equal("CazaPagos-1", order.ProviderOrderId);
+        Assert.Equal(0, _f.PagaFacil.OrderCount);
+        Assert.Equal(1, _f.CazaPagos.CreateCalls);
+        Assert.Empty(_f.FeeWarnings()); // se compara contra la cotización de CazaPagos
+    }
+
+    [Fact]
+    public async Task No_fallback_after_a_timeout_because_the_first_provider_may_have_created_it()
+    {
+        _f.PagaFacil.CreateError = FakePaymentProvider.Unavailable("PagaFacil");
+
+        var order = await _f.CreateAsync(PaymentMethod.Card, 1000m);
+
+        Assert.Equal(OrderStatus.Unknown, order.Status);
+        Assert.Equal("PagaFacil", order.ProviderName);
+        Assert.Equal(0, _f.CazaPagos.CreateCalls);
+    }
+
+    [Fact]
+    public async Task No_fallback_after_a_rejection()
+    {
+        _f.PagaFacil.CreateError = FakePaymentProvider.Rejected("PagaFacil");
+
+        var order = await _f.CreateAsync(PaymentMethod.Card, 1000m);
+
+        Assert.Equal(OrderStatus.Failed, order.Status);
+        Assert.Equal(0, _f.CazaPagos.CreateCalls);
+    }
+
+    [Fact]
+    public async Task Failed_when_no_provider_received_the_request()
+    {
+        _f.PagaFacil.CreateError = FakePaymentProvider.NotReached("PagaFacil");
+        _f.CazaPagos.CreateError = FakePaymentProvider.NotReached("CazaPagos");
+
+        var order = await _f.CreateAsync(PaymentMethod.Card, 1000m);
+
+        Assert.Equal(OrderStatus.Failed, order.Status);
+        Assert.Equal(1, _f.PagaFacil.CreateCalls);
+        Assert.Equal(1, _f.CazaPagos.CreateCalls);
+    }
+
+    [Fact]
+    public async Task Failed_when_the_only_provider_for_the_method_was_not_reached()
+    {
+        _f.PagaFacil.CreateError = FakePaymentProvider.NotReached("PagaFacil");
+
+        var order = await _f.CreateAsync(PaymentMethod.Cash, 100m);
+
+        Assert.Equal(OrderStatus.Failed, order.Status);
+        Assert.Equal(0, _f.CazaPagos.CreateCalls);
     }
 
     [Fact]

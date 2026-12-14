@@ -51,7 +51,12 @@ public sealed class FakePaymentProvider(string name) : IPaymentProvider
 
     public static ProviderRejectedException Rejected(string provider) => new(provider, 400, "bad request");
 
+    /// <summary>Sin respuesta clara después de enviar la request (timeout, 5xx): pudo haberla creado.</summary>
     public static ProviderUnavailableException Unavailable(string provider) => new(provider, "timeout");
+
+    /// <summary>La request nunca salió (circuito abierto, conexión rechazada): seguro no la creó.</summary>
+    public static ProviderUnavailableException NotReached(string provider) =>
+        new(provider, "circuit open", requestSent: false);
 
     /// <summary>Agrega una orden que ya existe del lado del proveedor.</summary>
     public ProviderOrder Seed(PaymentMethod method, IReadOnlyList<Product> products,

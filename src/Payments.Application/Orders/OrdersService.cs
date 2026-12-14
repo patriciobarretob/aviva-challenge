@@ -123,35 +123,70 @@ public sealed class OrdersService(
     {
         // Si algo de esto lanza, no se guardó nada y la Idempotency-Key se libera.
         var amount = Order.CalculateAmount(command.Products);
-        var quote = selector.SelectCheapest(amount, command.Method);
-        var provider = providers.Get(quote.ProviderName);
-        var order = Order.Create(repository.NextId(), command.Method, command.Products, quote.ProviderName, time.GetUtcNow());
+        var ranking = selector.RankByFee(amount, command.Method);
+        var order = Order.Create(repository.NextId(), command.Method, command.Products, ranking[0].ProviderName, time.GetUtcNow());
 
         // El lock se toma antes de guardar, así nadie puede leer la orden en Creating sin esperar.
         using (await locks.AcquireAsync(order.Id, CancellationToken.None))
         {
             repository.Add(order);
-            try
+
+            // Del más barato al más caro. Solo se pasa al siguiente si la request nunca llegó al anterior.
+            foreach (var quote in ranking)
             {
-                var created = await provider.CreateAsync(order.Method, order.Products, CancellationToken.None);
-                order.MarkCreated(created.Id, created.Fees, created.Taxes);
-                WarnIfFeesDiffer(order, quote);
+                if (quote.ProviderName != order.ProviderName)
+                {
+                    logger.LogWarning("Order {OrderId}: {Previous} was not reached, falling back to {Next}",
+                        order.Id, order.ProviderName, quote.ProviderName);
+                    order.ReassignProvider(quote.ProviderName);
+                }
+
+                if (await TryCreateAtAsync(order, quote))
+                {
+                    return order.Id;
+                }
             }
-            catch (ProviderRejectedException ex)
-            {
-                logger.LogWarning(ex, "Order {OrderId}: {Provider} rejected the create", order.Id, order.ProviderName);
-                order.MarkFailed();
-            }
-            catch (Exception ex)
-            {
-                // Timeout, red, 5xx, o una respuesta que no pudimos leer: el proveedor pudo haberla
-                // creado. Queda Unknown y se reconcilia al leer el detalle. No se reintenta el POST.
-                logger.LogWarning(ex, "Order {OrderId}: create at {Provider} has an unknown outcome", order.Id, order.ProviderName);
-                order.MarkUnknown();
-            }
+
+            logger.LogWarning("Order {OrderId}: no provider could be reached, marked as failed", order.Id);
+            order.MarkFailed();
         }
 
         return order.Id;
+    }
+
+    /// <summary>
+    /// Intenta crear la orden en el proveedor de la cotización. Devuelve false solo si la request
+    /// nunca llegó al proveedor, que es el único caso en que es seguro probar con otro.
+    /// </summary>
+    private async Task<bool> TryCreateAtAsync(Order order, ProviderQuote quote)
+    {
+        try
+        {
+            var created = await providers.Get(quote.ProviderName).CreateAsync(order.Method, order.Products, CancellationToken.None);
+            order.MarkCreated(created.Id, created.Fees, created.Taxes);
+            WarnIfFeesDiffer(order, quote);
+            return true;
+        }
+        catch (ProviderRejectedException ex)
+        {
+            logger.LogWarning(ex, "Order {OrderId}: {Provider} rejected the create", order.Id, order.ProviderName);
+            order.MarkFailed();
+            return true;
+        }
+        catch (ProviderUnavailableException ex) when (!ex.RequestSent)
+        {
+            logger.LogWarning(ex, "Order {OrderId}: request to {Provider} was never sent", order.Id, order.ProviderName);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // Timeout, red, 5xx, o una respuesta que no pudimos leer: el proveedor pudo haberla
+            // creado. Queda Unknown y se reconcilia al leer el detalle. No se reintenta el POST
+            // ni se prueba con otro proveedor, porque podría duplicarla.
+            logger.LogWarning(ex, "Order {OrderId}: create at {Provider} has an unknown outcome", order.Id, order.ProviderName);
+            order.MarkUnknown();
+            return true;
+        }
     }
 
     private async Task RefreshAsync(Order order, IPaymentProvider provider, CancellationToken ct)

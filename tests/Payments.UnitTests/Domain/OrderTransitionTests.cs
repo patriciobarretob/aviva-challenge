@@ -158,6 +158,40 @@ public class OrderTransitionTests
         Assert.Equal(OrderStatus.Creating, order.Status);
     }
 
+    // El fallback cambia de proveedor solo mientras el create no llegó a ningún proveedor.
+    [Fact]
+    public void ReassignProvider_changes_the_provider_while_Creating()
+    {
+        var order = OrderIn(OrderStatus.Creating);
+
+        order.ReassignProvider("CazaPagos");
+
+        Assert.Equal("CazaPagos", order.ProviderName);
+        Assert.Equal(OrderStatus.Creating, order.Status);
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Created)]
+    [InlineData(OrderStatus.Paid)]
+    [InlineData(OrderStatus.Cancelled)]
+    [InlineData(OrderStatus.Failed)]
+    [InlineData(OrderStatus.Unknown)]
+    public void ReassignProvider_is_rejected_after_Creating(OrderStatus status)
+    {
+        var order = OrderIn(status);
+
+        Assert.Throws<InvalidTransitionException>(() => order.ReassignProvider("CazaPagos"));
+        Assert.Equal("PagaFacil", order.ProviderName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ReassignProvider_requires_a_name(string name)
+    {
+        Assert.Throws<ArgumentException>(() => OrderIn(OrderStatus.Creating).ReassignProvider(name));
+    }
+
     private static void Apply(Order order, OrderAction action)
     {
         switch (action)

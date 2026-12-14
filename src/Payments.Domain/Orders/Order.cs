@@ -30,7 +30,7 @@ public sealed class Order
     /// <summary>Suma de los precios unitarios de los productos. Comisiones e impuestos van aparte.</summary>
     public decimal Amount { get; }
 
-    public string ProviderName { get; }
+    public string ProviderName { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public OrderStatus Status { get; private set; }
     public string? ProviderOrderId { get; private set; }
@@ -98,6 +98,17 @@ public sealed class Order
         Fees = Snapshot(fees);
         Taxes = Snapshot(taxes);
         Status = OrderStatus.Created;
+    }
+
+    /// <summary>
+    /// Cambia el proveedor elegido. Solo en Creating: lo usa el fallback cuando la request
+    /// nunca llegó al proveedor anterior, así que ese proveedor seguro no tiene la orden.
+    /// </summary>
+    public void ReassignProvider(string providerName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
+        EnsureStatus("reassign the provider of", OrderStatus.Creating);
+        ProviderName = providerName;
     }
 
     public void MarkUnknown()

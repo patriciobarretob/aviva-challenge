@@ -1,37 +1,29 @@
 namespace Payments.Domain.Fees;
 
 /// <summary>
-/// Elige el proveedor con la comisión redondeada más baja entre los que soportan el método.
-/// Las políticas se comparan en orden de registro y solo una comisión estrictamente menor
-/// reemplaza a la mejor actual, así que un empate lo gana el primer proveedor registrado.
+/// Ordena los proveedores que soportan el método por comisión redondeada, de menor a mayor.
+/// OrderBy de LINQ es estable: en un empate se respeta el orden de registro, así que lo gana
+/// el primer proveedor registrado. El ranking completo sirve para el fallback.
 /// </summary>
 public sealed class ProviderSelector(IEnumerable<IFeePolicy> policies)
 {
     private readonly IReadOnlyList<IFeePolicy> _policies = policies.ToList();
 
-    public ProviderQuote SelectCheapest(decimal amount, PaymentMethod method)
+    public IReadOnlyList<ProviderQuote> RankByFee(decimal amount, PaymentMethod method)
     {
         if (amount <= 0)
         {
             throw new InvalidOrderException("Amount must be greater than zero.");
         }
 
-        ProviderQuote? best = null;
+        var ranking = _policies
+            .Where(p => p.Supports(method))
+            .Select(p => new ProviderQuote(p.ProviderName, p.CalculateFee(amount, method)))
+            .OrderBy(q => q.Fee)
+            .ToList();
 
-        foreach (var policy in _policies)
-        {
-            if (!policy.Supports(method))
-            {
-                continue;
-            }
-
-            var fee = policy.CalculateFee(amount, method);
-            if (best is null || fee < best.Fee)
-            {
-                best = new ProviderQuote(policy.ProviderName, fee);
-            }
-        }
-
-        return best ?? throw new NoProviderForMethodException(method);
+        return ranking.Count > 0 ? ranking : throw new NoProviderForMethodException(method);
     }
+
+    public ProviderQuote SelectCheapest(decimal amount, PaymentMethod method) => RankByFee(amount, method)[0];
 }

@@ -42,4 +42,8 @@ public sealed class OrdersServiceFixture
 
     public IReadOnlyList<FakeLogRecord> Warnings() =>
         Logger.Collector.GetSnapshot().Where(r => r.Level == LogLevel.Warning).ToList();
+
+    /// <summary>Solo los warnings de comisiones distintas a la cotización local.</summary>
+    public IReadOnlyList<FakeLogRecord> FeeWarnings() =>
+        Warnings().Where(w => w.Message.Contains("charged", StringComparison.Ordinal)).ToList();
 }

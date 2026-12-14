@@ -19,7 +19,12 @@ public sealed class ProviderRejectedException(string providerName, int statusCod
 
 /// <summary>
 /// No hubo respuesta clara: timeout, error de red, 5xx o circuito abierto.
-/// En un create deja la orden en Unknown; en pay o cancel la orden queda como estaba.
+/// RequestSent indica si la request llegó a salir. Si no salió (circuito abierto, conexión
+/// rechazada, DNS), el proveedor seguro no hizo nada y el create puede probar con el siguiente.
+/// Si salió, en un create la orden queda Unknown; en pay o cancel queda como estaba.
 /// </summary>
-public sealed class ProviderUnavailableException(string providerName, string reason, Exception? inner = null)
-    : ProviderException(providerName, $"{providerName} is unavailable: {reason}", inner);
+public sealed class ProviderUnavailableException(string providerName, string reason, Exception? inner = null, bool requestSent = true)
+    : ProviderException(providerName, $"{providerName} is unavailable: {reason}", inner)
+{
+    public bool RequestSent { get; } = requestSent;
+}

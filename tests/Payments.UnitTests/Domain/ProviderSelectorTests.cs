@@ -59,6 +59,37 @@ public class ProviderSelectorTests
         Assert.Throws<NoProviderForMethodException>(() => selector.SelectCheapest(100m, PaymentMethod.Card));
     }
 
+    [Fact]
+    public void RankByFee_lists_every_provider_that_supports_the_method_cheapest_first()
+    {
+        var ranking = _selector.RankByFee(1000m, PaymentMethod.Card);
+
+        Assert.Equal([new ProviderQuote("PagaFacil", 10.00m), new ProviderQuote("CazaPagos", 20.00m)], ranking);
+    }
+
+    [Fact]
+    public void RankByFee_skips_providers_that_do_not_support_the_method()
+    {
+        var ranking = _selector.RankByFee(3421m, PaymentMethod.Cash);
+
+        Assert.Equal([new ProviderQuote("PagaFacil", 15.00m)], ranking);
+    }
+
+    [Fact]
+    public void RankByFee_keeps_registration_order_on_ties()
+    {
+        var ranking = new ProviderSelector([CazaPagos, PagaFacil]).RankByFee(0.01m, PaymentMethod.Card);
+
+        Assert.Equal(["CazaPagos", "PagaFacil"], ranking.Select(q => q.ProviderName));
+    }
+
+    [Fact]
+    public void RankByFee_validates_like_SelectCheapest()
+    {
+        Assert.Throws<InvalidOrderException>(() => _selector.RankByFee(0m, PaymentMethod.Card));
+        Assert.Throws<NoProviderForMethodException>(() => new ProviderSelector([PagaFacil]).RankByFee(100m, PaymentMethod.Transfer));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
