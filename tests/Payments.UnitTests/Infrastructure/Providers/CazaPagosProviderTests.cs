@@ -84,6 +84,19 @@ public class CazaPagosProviderTests
         Assert.Empty(order!.Taxes);
     }
 
+    [Theory]
+    [InlineData("\"status\": \"Pending\",", "")]
+    [InlineData("\"Pending\"", "\"None\"")]
+    [InlineData("\"Pending\"", "null")]
+    public async Task A_missing_or_None_status_is_an_unreadable_response(string from, string to)
+    {
+        _http.RespondJson(CreatedTransfer.Replace(from, to));
+
+        var ex = await Assert.ThrowsAsync<ProviderUnavailableException>(() => _provider.GetAsync("x", Ct));
+
+        Assert.True(ex.RequestSent);
+    }
+
     [Fact]
     public async Task Pay_puts_to_payment()
     {

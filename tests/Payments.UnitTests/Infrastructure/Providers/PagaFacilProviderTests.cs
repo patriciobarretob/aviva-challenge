@@ -135,7 +135,6 @@ public class PagaFacilProviderTests
 
     [Theory]
     [InlineData("Pending", ProviderOrderStatus.Pending)]
-    [InlineData("None", ProviderOrderStatus.Pending)]
     [InlineData("Paid", ProviderOrderStatus.Paid)]
     [InlineData("Cancelled", ProviderOrderStatus.Cancelled)]
     public async Task List_maps_every_order_and_status(string providerStatus, ProviderOrderStatus expected)
@@ -146,6 +145,21 @@ public class PagaFacilProviderTests
 
         Assert.Equal("/Order", _http.Requests[0].PathAndQuery);
         Assert.Equal(expected, Assert.Single(orders).Status);
+    }
+
+    // Sin status, o con None (el valor por defecto del enum del proveedor), no sabemos si está pagada.
+    // Leerlo como Pending dejaría Created una orden que quizás ya se pagó.
+    [Theory]
+    [InlineData("\"status\": \"Pending\",", "")]
+    [InlineData("\"Pending\"", "\"None\"")]
+    [InlineData("\"Pending\"", "null")]
+    public async Task A_missing_or_None_status_is_an_unreadable_response(string from, string to)
+    {
+        _http.RespondJson(CreatedCard.Replace(from, to));
+
+        var ex = await Assert.ThrowsAsync<ProviderUnavailableException>(() => _provider.GetAsync("x", Ct));
+
+        Assert.True(ex.RequestSent);
     }
 
     [Fact]

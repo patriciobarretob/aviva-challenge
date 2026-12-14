@@ -66,5 +66,5 @@ public sealed class PagaFacilProvider(IHttpClientFactory factory) : IPaymentProv
 
     private sealed record FeeDto(string? Name, double Amount);
 
-    private sealed record OrderDto(string? OrderId, ProviderStatus.Dto Status, Method Method, List<FeeDto>? Fees, List<ProductDto>? Products);
+    private sealed record OrderDto(string? OrderId, ProviderStatus.Dto? Status, Method Method, List<FeeDto>? Fees, List<ProductDto>? Products);
 }

@@ -85,7 +85,7 @@ public sealed class CazaPagosProvider(IHttpClientFactory factory) : IPaymentProv
     private sealed record TaxDto(string? Tax, double Amount);
 
     private sealed record OrderDto(
-        string? OrderId, ProviderStatus.Dto Status, Method Method, List<FeeDto>? Fees, List<TaxDto>? Taxes, List<ProductDto>? Products);
+        string? OrderId, ProviderStatus.Dto? Status, Method Method, List<FeeDto>? Fees, List<TaxDto>? Taxes, List<ProductDto>? Products);
 
     private sealed record QuoteDto(List<FeeDto>? Fees, List<TaxDto>? Taxes);
 }
