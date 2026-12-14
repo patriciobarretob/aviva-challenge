@@ -39,6 +39,10 @@ call() {
   fi
   read -r code time <<<"$(tail -n 1 <<<"$out")"
   LAST_BODY=$(sed '$d' <<<"$out")
+  # Los proveedores devuelven la key en "createdBy" al crear una orden: se tapa antes de imprimir.
+  if [[ -n "${PROVIDER_API_KEY:-}" ]]; then
+    LAST_BODY=${LAST_BODY//"$PROVIDER_API_KEY"/<redacted>}
+  fi
   echo "--> $method ${url#https://} => $code (${time}s)"
   if [[ -n "$LAST_BODY" ]]; then
     jq . <<<"$LAST_BODY" 2>/dev/null || echo "$LAST_BODY"
