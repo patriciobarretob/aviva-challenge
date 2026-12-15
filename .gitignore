@@ -8,8 +8,5 @@ dist/
 *.user
 TestResults/
 
-# Notas locales, no se suben
-/docs/
-TIME.md
-CLAUDE.md
+# Configuración local de la app de escritorio
 .claude/
