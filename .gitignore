@@ -7,3 +7,9 @@ dist/
 .idea/
 *.user
 TestResults/
+
+# Notas locales, no se suben
+/docs/
+TIME.md
+CLAUDE.md
+.claude/
